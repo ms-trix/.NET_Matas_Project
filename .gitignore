@@ -1,0 +1,42 @@
+
+.vscode/
+.idea/
+*.DotSettings.user
+
+
+# OS
+.DS_Store
+Thumbs.db
+
+# .NET
+bin/
+obj/
+[Bb]uild/
+[Ll]og/
+[Ll]ogs/
+*.user
+*.userosscache
+*.suo
+*.cache
+.vs/
+*.dbmdl
+*.jfm
+project.lock.json
+artifacts/
+TestResults/
+[Cc]overage*/
+*.coverage
+*.coveragexml
+*.nupkg
+*.snupkg
+
+# Secrets / local overrides
+appsettings.*.local.json
+*.pfx
+.env
+.env.*
+
+# EF / local db files
+*.db
+*.db-shm
+*.db-wal
