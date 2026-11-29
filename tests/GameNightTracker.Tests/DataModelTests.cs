@@ -1,6 +1,5 @@
 using GameNightTracker.Api.Data;
 using GameNightTracker.Api.Models;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace GameNightTracker.Tests;
@@ -10,7 +9,8 @@ public class DataModelTests
     [Fact]
     public async Task Duplicate_attendance_for_same_player_and_night_is_rejected()
     {
-        await using var db = await CreateDbAsync();
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var db = testDb.Db;
 
         var game = new Game { Title = "Catan", MinPlayers = 3, MaxPlayers = 4 };
         var player = new Player { Name = "Ada Lovelace", Email = "ada@example.com" };
@@ -49,7 +49,8 @@ public class DataModelTests
     [Fact]
     public async Task Duplicate_email_is_rejected()
     {
-        await using var db = await CreateDbAsync();
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var db = testDb.Db;
 
         db.Players.Add(new Player { Name = "Ada", Email = "ada@example.com" });
         await db.SaveChangesAsync();
@@ -61,7 +62,8 @@ public class DataModelTests
     [Fact]
     public async Task Deleting_game_with_nights_is_restricted()
     {
-        await using var db = await CreateDbAsync();
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var db = testDb.Db;
 
         var game = new Game { Title = "Catan", MinPlayers = 3, MaxPlayers = 4 };
         db.Games.Add(game);
@@ -84,7 +86,8 @@ public class DataModelTests
     [Fact]
     public async Task Deleting_game_night_cascades_attendances()
     {
-        await using var db = await CreateDbAsync();
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var db = testDb.Db;
 
         var game = new Game { Title = "Catan", MinPlayers = 3, MaxPlayers = 4 };
         var player = new Player { Name = "Ada Lovelace", Email = "ada@example.com" };
@@ -117,19 +120,5 @@ public class DataModelTests
         Assert.Equal(0, await db.Attendances.CountAsync());
         Assert.Equal(1, await db.Players.CountAsync());
         Assert.Equal(1, await db.Games.CountAsync());
-    }
-
-    private static async Task<AppDbContext> CreateDbAsync()
-    {
-        var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
-        await connection.OpenAsync();
-
-        var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite(connection)
-            .Options;
-
-        var db = new AppDbContext(options);
-        await db.Database.EnsureCreatedAsync();
-        return db;
     }
 }
