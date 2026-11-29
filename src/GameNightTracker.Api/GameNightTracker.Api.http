@@ -1,0 +1,5 @@
+@GameNightTracker.Api_HostAddress = http://localhost:5036
+
+###
+GET {{GameNightTracker.Api_HostAddress}}/swagger/index.html
+Accept: text/html
