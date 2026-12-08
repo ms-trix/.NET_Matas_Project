@@ -1,0 +1,191 @@
+using System.ComponentModel.DataAnnotations;
+using GameNightTracker.Api.Controllers;
+using GameNightTracker.Api.Dtos;
+using GameNightTracker.Api.Models;
+using Microsoft.AspNetCore.Mvc;
+
+namespace GameNightTracker.Tests;
+
+public class GameNightsControllerTests
+{
+    [Fact]
+    public async Task Create_returns_201_with_location()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var game = await AddGame(testDb, "Catan");
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.Create(Write(game.Id, "  Kitchen table  "));
+
+        var created = Assert.IsType<CreatedResult>(result.Result);
+        var dto = Assert.IsType<GameNightResponseDto>(created.Value);
+        Assert.Equal($"/api/game-nights/{dto.Id}", created.Location);
+        testDb.Db.ChangeTracker.Clear();
+        var saved = testDb.Db.GameNights.Single();
+        Assert.Equal("Kitchen table", saved.Location);
+        Assert.Equal(new DateOnly(2026, 11, 29), saved.Date);
+        Assert.Equal(game.Id, saved.GameId);
+    }
+
+    [Fact]
+    public async Task Create_returns_400_when_game_does_not_exist()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.Create(Write(gameId: 999));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(0, testDb.Db.GameNights.Count());
+    }
+
+    [Fact]
+    public async Task GetAll_returns_nights_ordered_by_date()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var game = await AddGame(testDb, "Catan");
+        testDb.Db.GameNights.AddRange(
+            new GameNight { Date = new DateOnly(2026, 12, 5), Location = "Library", GameId = game.Id },
+            new GameNight { Date = new DateOnly(2026, 11, 29), Location = "Kitchen table", GameId = game.Id });
+        await testDb.Db.SaveChangesAsync();
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.GetAll();
+
+        var nights = Assert.IsType<List<GameNightResponseDto>>(result.Value);
+        Assert.Equal(["Kitchen table", "Library"], nights.Select(n => n.Location));
+    }
+
+    [Fact]
+    public async Task GetById_returns_night()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var night = await AddNight(testDb);
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.GetById(night.Id);
+
+        Assert.Equal("Kitchen table", result.Value!.Location);
+        Assert.Equal(night.GameId, result.Value.GameId);
+    }
+
+    [Fact]
+    public async Task GetById_returns_404_when_missing()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.GetById(999);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Update_changes_night()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var night = await AddNight(testDb);
+        var otherGame = await AddGame(testDb, "Azul");
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.Update(night.Id, Write(otherGame.Id, "Library"));
+
+        Assert.Equal("Library", result.Value!.Location);
+        testDb.Db.ChangeTracker.Clear();
+        var saved = testDb.Db.GameNights.Single();
+        Assert.Equal("Library", saved.Location);
+        Assert.Equal(otherGame.Id, saved.GameId);
+    }
+
+    [Fact]
+    public async Task Update_returns_404_when_missing()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var game = await AddGame(testDb, "Catan");
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.Update(999, Write(game.Id));
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Update_returns_400_when_game_does_not_exist()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var night = await AddNight(testDb);
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.Update(night.Id, Write(gameId: 999));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Delete_removes_night_and_its_attendances()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var night = await AddNight(testDb);
+        testDb.Db.Attendances.Add(new Attendance
+        {
+            GameNightId = night.Id,
+            Player = new Player { Name = "Ada", Email = "ada@example.com" }
+        });
+        await testDb.Db.SaveChangesAsync();
+        // Forget the seeded objects, so the database itself has to do the cascade.
+        testDb.Db.ChangeTracker.Clear();
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.Delete(night.Id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(0, testDb.Db.GameNights.Count());
+        Assert.Equal(0, testDb.Db.Attendances.Count());
+        Assert.Equal(1, testDb.Db.Players.Count());
+    }
+
+    [Fact]
+    public async Task Delete_returns_404_when_missing()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.Delete(999);
+
+        Assert.IsType<NotFoundResult>(result);
+    }
+
+    [Fact]
+    public void Validation_fails_when_fields_are_missing()
+    {
+        var dto = new GameNightWriteDto();
+        var errors = new List<ValidationResult>();
+
+        Validator.TryValidateObject(dto, new ValidationContext(dto), errors, validateAllProperties: true);
+
+        var members = errors.SelectMany(e => e.MemberNames).ToList();
+        Assert.Contains(nameof(GameNightWriteDto.Date), members);
+        Assert.Contains(nameof(GameNightWriteDto.Location), members);
+        Assert.Contains(nameof(GameNightWriteDto.GameId), members);
+    }
+
+    private static async Task<GameNight> AddNight(SqliteTestDb testDb)
+    {
+        var game = await AddGame(testDb, "Catan");
+        var night = new GameNight { Date = new DateOnly(2026, 11, 29), Location = "Kitchen table", GameId = game.Id };
+        testDb.Db.GameNights.Add(night);
+        await testDb.Db.SaveChangesAsync();
+        return night;
+    }
+
+    private static async Task<Game> AddGame(SqliteTestDb testDb, string title)
+    {
+        var game = new Game { Title = title, MinPlayers = 2, MaxPlayers = 4 };
+        testDb.Db.Games.Add(game);
+        await testDb.Db.SaveChangesAsync();
+        return game;
+    }
+
+    private static GameNightWriteDto Write(int gameId, string location = "Kitchen table") =>
+        new() { Date = new DateOnly(2026, 11, 29), Location = location, GameId = gameId };
+}
