@@ -80,6 +80,28 @@ public class PlayerSearchServiceTests
     }
 
     [Fact]
+    public async Task From_alone_drops_earlier_nights_and_players()
+    {
+        await using var testDb = await CreateDb();
+
+        var players = await Search(testDb, new PlayerSearchQuery { From = November });
+
+        var ada = Assert.Single(players);
+        Assert.Equal(November, Assert.Single(ada.Nights).Date);
+    }
+
+    [Fact]
+    public async Task To_alone_drops_later_nights()
+    {
+        await using var testDb = await CreateDb();
+
+        var players = await Search(testDb, new PlayerSearchQuery { To = October });
+
+        Assert.Equal(["Ada Lovelace", "Adam Smith"], players.Select(p => p.Name));
+        Assert.All(players, p => Assert.Equal(October, Assert.Single(p.Nights).Date));
+    }
+
+    [Fact]
     public async Task Filters_are_combined_with_and()
     {
         await using var testDb = await CreateDb();
