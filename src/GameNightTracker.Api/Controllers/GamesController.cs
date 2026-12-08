@@ -58,6 +58,17 @@ public class GamesController(AppDbContext db) : ControllerBase
             return NotFound();
         }
 
+        // No night of this game may end up with more players than the new maximum.
+        if (await db.GameNights.AnyAsync(n => n.GameId == id && n.Attendances.Count > dto.MaxPlayers))
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Game nights have more players",
+                Detail = "A night of this game has more players than the new MaxPlayers."
+            });
+        }
+
         game.Title = dto.Title.Trim();
         game.MinPlayers = dto.MinPlayers;
         game.MaxPlayers = dto.MaxPlayers;

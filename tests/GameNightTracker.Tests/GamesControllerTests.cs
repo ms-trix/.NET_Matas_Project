@@ -150,6 +150,32 @@ public class GamesControllerTests
     }
 
     [Fact]
+    public async Task Update_returns_409_when_max_players_drops_below_a_nights_attendance()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var game = await AddGameWithThreePlayerNight(testDb);
+        var controller = new GamesController(testDb.Db);
+
+        var result = await controller.Update(game.Id, new GameWriteDto { Title = "Catan", MinPlayers = 2, MaxPlayers = 2 });
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        testDb.Db.ChangeTracker.Clear();
+        Assert.Equal(4, testDb.Db.Games.Single().MaxPlayers);
+    }
+
+    [Fact]
+    public async Task Update_allows_max_players_equal_to_attendance()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var game = await AddGameWithThreePlayerNight(testDb);
+        var controller = new GamesController(testDb.Db);
+
+        var result = await controller.Update(game.Id, new GameWriteDto { Title = "Catan", MinPlayers = 2, MaxPlayers = 3 });
+
+        Assert.Equal(3, result.Value!.MaxPlayers);
+    }
+
+    [Fact]
     public async Task Delete_removes_game()
     {
         await using var testDb = await SqliteTestDb.CreateAsync();
@@ -195,6 +221,21 @@ public class GamesControllerTests
 
         Assert.IsType<ConflictObjectResult>(result);
         Assert.Equal(1, testDb.Db.Games.Count());
+    }
+
+    private static async Task<Game> AddGameWithThreePlayerNight(SqliteTestDb testDb)
+    {
+        var game = new Game { Title = "Catan", MinPlayers = 3, MaxPlayers = 4 };
+        var night = new GameNight { Date = new DateOnly(2026, 11, 29), Location = "Kitchen table", Game = game };
+        for (var i = 1; i <= 3; i++)
+        {
+            var player = new Player { Name = $"Player {i}", Email = $"player{i}@example.com" };
+            testDb.Db.Attendances.Add(new Attendance { GameNight = night, Player = player });
+        }
+
+        await testDb.Db.SaveChangesAsync();
+        testDb.Db.ChangeTracker.Clear();
+        return game;
     }
 
     // Controllers called directly skip model validation, so we run the validators ourselves.
