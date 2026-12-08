@@ -22,3 +22,6 @@ app.UseHttpsRedirection();
 app.MapControllers();
 
 app.Run();
+
+// Lets the test project start the API for the HTTP test.
+public partial class Program { }
