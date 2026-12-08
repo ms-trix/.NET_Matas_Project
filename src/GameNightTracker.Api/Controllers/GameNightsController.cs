@@ -98,6 +98,17 @@ public class GameNightsController(AppDbContext db) : ControllerBase
             return UnknownGame();
         }
 
+        // The players already on this night must fit the chosen game.
+        if (await db.Attendances.CountAsync(a => a.GameNightId == id) > game.MaxPlayers)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Too many players for this game",
+                Detail = "This night has more players than the game allows."
+            });
+        }
+
         night.Date = dto.Date!.Value;
         night.Location = dto.Location;
         night.Game = game;

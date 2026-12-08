@@ -16,7 +16,7 @@ public class GameNightsControllerTests
         testDb.Db.ChangeTracker.Clear();
         var controller = new GameNightsController(testDb.Db);
 
-        var result = await controller.Create(Write(game.Id, "  Kitchen table  "));
+        var result = await controller.Create(NightDto(game.Id, "  Kitchen table  "));
 
         var created = Assert.IsType<CreatedResult>(result.Result);
         var dto = Assert.IsType<GameNightResponseDto>(created.Value);
@@ -35,7 +35,7 @@ public class GameNightsControllerTests
         await using var testDb = await SqliteTestDb.CreateAsync();
         var controller = new GameNightsController(testDb.Db);
 
-        var result = await controller.Create(Write(gameId: 999));
+        var result = await controller.Create(NightDto(gameId: 999));
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
         Assert.Equal(0, testDb.Db.GameNights.Count());
@@ -95,7 +95,7 @@ public class GameNightsControllerTests
         testDb.Db.ChangeTracker.Clear();
         var controller = new GameNightsController(testDb.Db);
 
-        var result = await controller.Update(night.Id, Write(otherGame.Id, "Library"));
+        var result = await controller.Update(night.Id, NightDto(otherGame.Id, "Library"));
 
         Assert.Equal("Library", result.Value!.Location);
         Assert.Equal("Azul", result.Value.GameTitle);
@@ -112,7 +112,7 @@ public class GameNightsControllerTests
         var game = await AddGame(testDb, "Catan");
         var controller = new GameNightsController(testDb.Db);
 
-        var result = await controller.Update(999, Write(game.Id));
+        var result = await controller.Update(999, NightDto(game.Id));
 
         Assert.IsType<NotFoundResult>(result.Result);
     }
@@ -124,7 +124,7 @@ public class GameNightsControllerTests
         var night = await AddNight(testDb);
         var controller = new GameNightsController(testDb.Db);
 
-        var result = await controller.Update(night.Id, Write(gameId: 999));
+        var result = await controller.Update(night.Id, NightDto(gameId: 999));
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
@@ -215,6 +215,38 @@ public class GameNightsControllerTests
     }
 
     [Fact]
+    public async Task Update_returns_409_when_players_do_not_fit_the_new_game()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var night = await AddNight(testDb);
+        await AddAttendances(testDb, night.Id, count: 3);
+        var duel = await AddGame(testDb, "Duel", maxPlayers: 2);
+        testDb.Db.ChangeTracker.Clear();
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.Update(night.Id, NightDto(duel.Id));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        testDb.Db.ChangeTracker.Clear();
+        Assert.Equal(night.GameId, testDb.Db.GameNights.Single().GameId);
+    }
+
+    [Fact]
+    public async Task Update_allows_a_new_game_that_is_exactly_full()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var night = await AddNight(testDb);
+        await AddAttendances(testDb, night.Id, count: 2);
+        var duel = await AddGame(testDb, "Duel", maxPlayers: 2);
+        testDb.Db.ChangeTracker.Clear();
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.Update(night.Id, NightDto(duel.Id));
+
+        Assert.Equal(duel.Id, result.Value!.GameId);
+    }
+
+    [Fact]
     public void Validation_fails_when_fields_are_missing()
     {
         var dto = new GameNightWriteDto();
@@ -237,14 +269,25 @@ public class GameNightsControllerTests
         return night;
     }
 
-    private static async Task<Game> AddGame(SqliteTestDb testDb, string title)
+    private static async Task AddAttendances(SqliteTestDb testDb, int nightId, int count)
     {
-        var game = new Game { Title = title, MinPlayers = 2, MaxPlayers = 4 };
+        for (var i = 1; i <= count; i++)
+        {
+            var player = new Player { Name = $"Player {i}", Email = $"player{i}@example.com" };
+            testDb.Db.Attendances.Add(new Attendance { GameNightId = nightId, Player = player });
+        }
+
+        await testDb.Db.SaveChangesAsync();
+    }
+
+    private static async Task<Game> AddGame(SqliteTestDb testDb, string title, int maxPlayers = 4)
+    {
+        var game = new Game { Title = title, MinPlayers = 2, MaxPlayers = maxPlayers };
         testDb.Db.Games.Add(game);
         await testDb.Db.SaveChangesAsync();
         return game;
     }
 
-    private static GameNightWriteDto Write(int gameId, string location = "Kitchen table") =>
+    private static GameNightWriteDto NightDto(int gameId, string location = "Kitchen table") =>
         new() { Date = new DateOnly(2026, 11, 29), Location = location, GameId = gameId };
 }
