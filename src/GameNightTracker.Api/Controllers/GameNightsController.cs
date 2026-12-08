@@ -15,6 +15,7 @@ public class GameNightsController(AppDbContext db) : ControllerBase
     {
         var nights = await db.GameNights
             .AsNoTracking()
+            .Include(n => n.Game)
             .OrderBy(n => n.Date)
             .ThenBy(n => n.Id)
             .ToListAsync();
@@ -25,7 +26,10 @@ public class GameNightsController(AppDbContext db) : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<ActionResult<GameNightResponseDto>> GetById(int id)
     {
-        var night = await db.GameNights.AsNoTracking().FirstOrDefaultAsync(n => n.Id == id);
+        var night = await db.GameNights
+            .AsNoTracking()
+            .Include(n => n.Game)
+            .FirstOrDefaultAsync(n => n.Id == id);
         if (night is null)
         {
             return NotFound();
@@ -37,7 +41,8 @@ public class GameNightsController(AppDbContext db) : ControllerBase
     [HttpPost]
     public async Task<ActionResult<GameNightResponseDto>> Create(GameNightWriteDto dto)
     {
-        if (!await db.Games.AnyAsync(g => g.Id == dto.GameId))
+        var game = await db.Games.FindAsync(dto.GameId);
+        if (game is null)
         {
             return UnknownGame();
         }
@@ -46,7 +51,7 @@ public class GameNightsController(AppDbContext db) : ControllerBase
         {
             Date = dto.Date!.Value, // [Required] guarantees a value
             Location = dto.Location,
-            GameId = dto.GameId
+            Game = game
         };
 
         db.GameNights.Add(night);
@@ -64,14 +69,15 @@ public class GameNightsController(AppDbContext db) : ControllerBase
             return NotFound();
         }
 
-        if (!await db.Games.AnyAsync(g => g.Id == dto.GameId))
+        var game = await db.Games.FindAsync(dto.GameId);
+        if (game is null)
         {
             return UnknownGame();
         }
 
         night.Date = dto.Date!.Value;
         night.Location = dto.Location;
-        night.GameId = dto.GameId;
+        night.Game = game;
         await db.SaveChangesAsync();
 
         return ToDto(night);
@@ -105,6 +111,7 @@ public class GameNightsController(AppDbContext db) : ControllerBase
         Id = night.Id,
         Date = night.Date,
         Location = night.Location,
-        GameId = night.GameId
+        GameId = night.GameId,
+        GameTitle = night.Game.Title
     };
 }

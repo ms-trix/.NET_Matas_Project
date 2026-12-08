@@ -13,6 +13,7 @@ public class GameNightsControllerTests
     {
         await using var testDb = await SqliteTestDb.CreateAsync();
         var game = await AddGame(testDb, "Catan");
+        testDb.Db.ChangeTracker.Clear();
         var controller = new GameNightsController(testDb.Db);
 
         var result = await controller.Create(Write(game.Id, "  Kitchen table  "));
@@ -20,6 +21,7 @@ public class GameNightsControllerTests
         var created = Assert.IsType<CreatedResult>(result.Result);
         var dto = Assert.IsType<GameNightResponseDto>(created.Value);
         Assert.Equal($"/api/game-nights/{dto.Id}", created.Location);
+        Assert.Equal("Catan", dto.GameTitle);
         testDb.Db.ChangeTracker.Clear();
         var saved = testDb.Db.GameNights.Single();
         Assert.Equal("Kitchen table", saved.Location);
@@ -48,12 +50,14 @@ public class GameNightsControllerTests
             new GameNight { Date = new DateOnly(2026, 12, 5), Location = "Library", GameId = game.Id },
             new GameNight { Date = new DateOnly(2026, 11, 29), Location = "Kitchen table", GameId = game.Id });
         await testDb.Db.SaveChangesAsync();
+        testDb.Db.ChangeTracker.Clear();
         var controller = new GameNightsController(testDb.Db);
 
         var result = await controller.GetAll();
 
         var nights = Assert.IsType<List<GameNightResponseDto>>(result.Value);
         Assert.Equal(["Kitchen table", "Library"], nights.Select(n => n.Location));
+        Assert.All(nights, n => Assert.Equal("Catan", n.GameTitle));
     }
 
     [Fact]
@@ -61,12 +65,14 @@ public class GameNightsControllerTests
     {
         await using var testDb = await SqliteTestDb.CreateAsync();
         var night = await AddNight(testDb);
+        testDb.Db.ChangeTracker.Clear();
         var controller = new GameNightsController(testDb.Db);
 
         var result = await controller.GetById(night.Id);
 
         Assert.Equal("Kitchen table", result.Value!.Location);
         Assert.Equal(night.GameId, result.Value.GameId);
+        Assert.Equal("Catan", result.Value.GameTitle);
     }
 
     [Fact]
@@ -86,11 +92,13 @@ public class GameNightsControllerTests
         await using var testDb = await SqliteTestDb.CreateAsync();
         var night = await AddNight(testDb);
         var otherGame = await AddGame(testDb, "Azul");
+        testDb.Db.ChangeTracker.Clear();
         var controller = new GameNightsController(testDb.Db);
 
         var result = await controller.Update(night.Id, Write(otherGame.Id, "Library"));
 
         Assert.Equal("Library", result.Value!.Location);
+        Assert.Equal("Azul", result.Value.GameTitle);
         testDb.Db.ChangeTracker.Clear();
         var saved = testDb.Db.GameNights.Single();
         Assert.Equal("Library", saved.Location);

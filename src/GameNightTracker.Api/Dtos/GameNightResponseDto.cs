@@ -6,4 +6,5 @@ public class GameNightResponseDto
     public DateOnly Date { get; set; }
     public string Location { get; set; } = string.Empty;
     public int GameId { get; set; }
+    public string GameTitle { get; set; } = string.Empty; // read from the Games table
 }
