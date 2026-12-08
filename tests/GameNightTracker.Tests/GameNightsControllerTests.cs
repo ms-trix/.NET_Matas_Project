@@ -164,6 +164,57 @@ public class GameNightsControllerTests
     }
 
     [Fact]
+    public async Task GetPlayers_returns_this_nights_players_ordered_by_name_with_scores()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var night = await AddNight(testDb);
+        var otherNight = new GameNight { Date = new DateOnly(2026, 12, 5), Location = "Library", GameId = night.GameId };
+        var grace = new Player { Name = "Grace", Email = "grace@example.com" };
+        var ada = new Player { Name = "Ada", Email = "ada@example.com" };
+        var alan = new Player { Name = "Alan", Email = "alan@example.com" };
+        testDb.Db.Attendances.AddRange(
+            new Attendance { GameNightId = night.Id, Player = grace, Score = 7 },
+            new Attendance { GameNightId = night.Id, Player = ada },
+            new Attendance { GameNight = otherNight, Player = alan });
+        await testDb.Db.SaveChangesAsync();
+        testDb.Db.ChangeTracker.Clear();
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.GetPlayers(night.Id);
+
+        var players = Assert.IsType<List<RosterEntryDto>>(result.Value);
+        Assert.Equal(["Ada", "Grace"], players.Select(p => p.Name));
+        Assert.Equal([null, 7], players.Select(p => p.Score));
+        Assert.Equal(ada.Id, players[0].PlayerId);
+        var adaAttendance = testDb.Db.Attendances.Single(a => a.PlayerId == ada.Id);
+        Assert.Equal(adaAttendance.Id, players[0].AttendanceId);
+    }
+
+    // An existing night with no players is an empty list, not a 404.
+    [Fact]
+    public async Task GetPlayers_returns_empty_list_when_nobody_attends()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var night = await AddNight(testDb);
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.GetPlayers(night.Id);
+
+        Assert.Empty(result.Value!);
+    }
+
+    [Fact]
+    public async Task GetPlayers_returns_404_when_night_is_missing()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var controller = new GameNightsController(testDb.Db);
+
+        var result = await controller.GetPlayers(999);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
     public void Validation_fails_when_fields_are_missing()
     {
         var dto = new GameNightWriteDto();

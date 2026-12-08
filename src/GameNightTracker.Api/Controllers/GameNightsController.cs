@@ -38,6 +38,29 @@ public class GameNightsController(AppDbContext db) : ControllerBase
         return ToDto(night);
     }
 
+    [HttpGet("{id:int}/players")]
+    public async Task<ActionResult<List<RosterEntryDto>>> GetPlayers(int id)
+    {
+        // An empty list is a valid answer, so check separately that the night exists.
+        if (!await db.GameNights.AnyAsync(n => n.Id == id))
+        {
+            return NotFound();
+        }
+
+        return await db.Attendances
+            .Where(a => a.GameNightId == id)
+            .OrderBy(a => a.Player.Name)
+            .ThenBy(a => a.PlayerId)
+            .Select(a => new RosterEntryDto
+            {
+                AttendanceId = a.Id,
+                PlayerId = a.PlayerId,
+                Name = a.Player.Name,
+                Score = a.Score
+            })
+            .ToListAsync();
+    }
+
     [HttpPost]
     public async Task<ActionResult<GameNightResponseDto>> Create(GameNightWriteDto dto)
     {
