@@ -51,6 +51,36 @@ public class AttendancesController(AppDbContext db) : ControllerBase
         return Created($"/api/game-nights/{attendance.GameNightId}/players", ToDto(attendance));
     }
 
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<AttendanceResponseDto>> Update(int id, AttendanceScoreDto dto)
+    {
+        var attendance = await db.Attendances.FirstOrDefaultAsync(a => a.Id == id);
+        if (attendance is null)
+        {
+            return NotFound();
+        }
+
+        attendance.Score = dto.Score;
+        await db.SaveChangesAsync();
+
+        return ToDto(attendance);
+    }
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var attendance = await db.Attendances.FirstOrDefaultAsync(a => a.Id == id);
+        if (attendance is null)
+        {
+            return NotFound();
+        }
+
+        db.Attendances.Remove(attendance);
+        await db.SaveChangesAsync();
+
+        return NoContent();
+    }
+
     private static ProblemDetails Error(int status, string title) => new() { Status = status, Title = title };
 
     private static AttendanceResponseDto ToDto(Attendance attendance) => new()

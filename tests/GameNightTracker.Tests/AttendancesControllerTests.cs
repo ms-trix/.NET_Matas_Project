@@ -29,6 +29,8 @@ public class AttendancesControllerTests
         Assert.Equal(7, saved.Score);
         var dto = Assert.IsType<AttendanceResponseDto>(created.Value);
         Assert.Equal(saved.Id, dto.Id);
+        Assert.Equal(grace.Id, dto.PlayerId);
+        Assert.Equal(night.Id, dto.GameNightId);
     }
 
     [Theory]
@@ -82,7 +84,7 @@ public class AttendancesControllerTests
     }
 
     [Fact]
-    public async Task Create_does_not_count_players_from_other_nights()
+    public async Task Create_checks_duplicates_and_seats_per_night()
     {
         await using var testDb = await SqliteTestDb.CreateAsync();
         var fullNight = await AddNight(testDb, maxPlayers: 1);
@@ -90,13 +92,69 @@ public class AttendancesControllerTests
         testDb.Db.GameNights.Add(otherNight);
         await testDb.Db.SaveChangesAsync();
         var ada = await AddPlayer(testDb, "ada");
-        var grace = await AddPlayer(testDb, "grace");
         var controller = new AttendancesController(testDb.Db);
         await controller.Create(Join(ada.Id, fullNight.Id));
 
-        var result = await controller.Create(Join(grace.Id, otherNight.Id));
+        // Same player, and the first night is full: the other night must still accept her.
+        var result = await controller.Create(Join(ada.Id, otherNight.Id));
 
         Assert.IsType<CreatedResult>(result.Result);
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(null)] // an empty score clears it
+    public async Task Update_sets_only_the_score(int? score)
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var attendance = await AddAttendance(testDb, score: 7);
+        var controller = new AttendancesController(testDb.Db);
+
+        var result = await controller.Update(attendance.Id, new AttendanceScoreDto { Score = score });
+
+        Assert.Equal(score, result.Value!.Score);
+        testDb.Db.ChangeTracker.Clear();
+        var saved = testDb.Db.Attendances.Single(a => a.Id == attendance.Id);
+        Assert.Equal(score, saved.Score);
+        Assert.Equal(attendance.PlayerId, saved.PlayerId);
+        Assert.Equal(attendance.GameNightId, saved.GameNightId);
+    }
+
+    [Fact]
+    public async Task Update_returns_404_when_missing()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var controller = new AttendancesController(testDb.Db);
+
+        var result = await controller.Update(999, new AttendanceScoreDto { Score = 1 });
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Delete_removes_only_the_attendance()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var attendance = await AddAttendance(testDb, score: 7);
+        var controller = new AttendancesController(testDb.Db);
+
+        var result = await controller.Delete(attendance.Id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.NotEqual(attendance.Id, testDb.Db.Attendances.Single().Id);
+        Assert.Equal(2, testDb.Db.Players.Count());
+        Assert.Equal(1, testDb.Db.GameNights.Count());
+    }
+
+    [Fact]
+    public async Task Delete_returns_404_when_missing()
+    {
+        await using var testDb = await SqliteTestDb.CreateAsync();
+        var controller = new AttendancesController(testDb.Db);
+
+        var result = await controller.Delete(999);
+
+        Assert.IsType<NotFoundResult>(result);
     }
 
     [Fact]
@@ -110,6 +168,21 @@ public class AttendancesControllerTests
         var members = errors.SelectMany(e => e.MemberNames).ToList();
         Assert.Contains(nameof(AttendanceCreateDto.PlayerId), members);
         Assert.Contains(nameof(AttendanceCreateDto.GameNightId), members);
+    }
+
+    private static async Task<Attendance> AddAttendance(SqliteTestDb testDb, int? score)
+    {
+        var night = await AddNight(testDb, maxPlayers: 4);
+        var other = await AddPlayer(testDb, "grace");
+        var player = await AddPlayer(testDb, "ada");
+        // A second row first, so the tests fail if the wrong attendance is picked.
+        testDb.Db.Attendances.Add(new Attendance { PlayerId = other.Id, GameNightId = night.Id, Score = 3 });
+        await testDb.Db.SaveChangesAsync();
+        var attendance = new Attendance { PlayerId = player.Id, GameNightId = night.Id, Score = score };
+        testDb.Db.Attendances.Add(attendance);
+        await testDb.Db.SaveChangesAsync();
+        testDb.Db.ChangeTracker.Clear();
+        return attendance;
     }
 
     private static async Task<GameNight> AddNight(SqliteTestDb testDb, int maxPlayers)
