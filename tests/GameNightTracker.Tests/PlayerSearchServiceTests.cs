@@ -119,6 +119,17 @@ public class PlayerSearchServiceTests
         Assert.True(IsValid(new PlayerSearchQuery { From = November }));
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("name", true)]
+    [InlineData("EMAIL", true)]
+    [InlineData("age", false)]
+    [InlineData("Id", false)] // a real property, but not on the list
+    public void Validation_allows_only_listed_sort_fields(string? sortBy, bool expected)
+    {
+        Assert.Equal(expected, IsValid(new PlayerSearchQuery { SortBy = sortBy }));
+    }
+
     private static bool IsValid(PlayerSearchQuery query) =>
         Validator.TryValidateObject(query, new ValidationContext(query), null, validateAllProperties: true);
 
