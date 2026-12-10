@@ -1,5 +1,57 @@
-@GameNightTracker.Api_HostAddress = http://localhost:5036
+# Demo requests. Start the app first (see README.md).
+# The ids assume a freshly seeded database. Run from top to bottom.
+@host = http://localhost:5036
 
-###
-GET {{GameNightTracker.Api_HostAddress}}/swagger/index.html
-Accept: text/html
+### Search: both players named Ada, with all their nights
+GET {{host}}/api/players/search?name=ada
+
+### Search: a game filter also narrows each player's nights
+GET {{host}}/api/players/search?gameTitle=chess
+
+### Search: one day only
+GET {{host}}/api/players/search?from=2026-11-14&to=2026-11-14
+
+### Search: sorted by email
+GET {{host}}/api/players/search?sortBy=email
+
+### 400: sortBy allows only name or email
+GET {{host}}/api/players/search?sortBy=age
+
+### 409: the chess night is already full
+POST {{host}}/api/attendances
+Content-Type: application/json
+
+{ "playerId": 4, "gameNightId": 2 }
+
+### 409: that email is taken, whatever the capitals
+POST {{host}}/api/players
+Content-Type: application/json
+
+{ "name": "Someone Else", "email": "Poet@Example.com" }
+
+### 409: a game with game nights cannot be deleted
+DELETE {{host}}/api/games/1
+
+### Who attended game night 2
+GET {{host}}/api/game-nights/2/players
+
+### Create a player (becomes id 5)
+POST {{host}}/api/players
+Content-Type: application/json
+
+{ "name": "Linus Demo", "email": "linus@example.com" }
+
+### Join game night 3
+POST {{host}}/api/attendances
+Content-Type: application/json
+
+{ "playerId": 5, "gameNightId": 3 }
+
+### Update the player
+PUT {{host}}/api/players/5
+Content-Type: application/json
+
+{ "name": "Linus Updated", "email": "linus@example.com" }
+
+### Delete the player, which also removes their attendance
+DELETE {{host}}/api/players/5
