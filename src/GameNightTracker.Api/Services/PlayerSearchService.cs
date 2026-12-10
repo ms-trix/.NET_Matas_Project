@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using GameNightTracker.Api.Data;
 using GameNightTracker.Api.Dtos;
 using GameNightTracker.Api.Models;
@@ -54,8 +55,14 @@ public class PlayerSearchService(AppDbContext db) : IPlayerSearchService
             players = players.Where(p => attendances.Any(a => a.PlayerId == p.Id));
         }
 
+        // Build "p => p.Name" or "p => p.Email" by hand, from the sortBy value.
+        var sortBy = string.IsNullOrWhiteSpace(query.SortBy) ? "name" : query.SortBy;
+        var parameter = Expression.Parameter(typeof(Player), "p");
+        var property = Expression.Property(parameter, PlayerSearchQuery.SortFields[sortBy]);
+        var sortKey = Expression.Lambda<Func<Player, string>>(property, parameter);
+
         return await players
-            .OrderBy(p => p.Name)
+            .OrderBy(sortKey)
             .ThenBy(p => p.Id)
             .Select(p => new PlayerSearchResultDto
             {
