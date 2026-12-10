@@ -27,6 +27,17 @@ public class PlayerSearchServiceTests
     }
 
     [Fact]
+    public async Task SortBy_email_orders_the_players_by_email()
+    {
+        await using var testDb = await CreateDb();
+
+        var players = await Search(testDb, new PlayerSearchQuery { SortBy = "email" });
+
+        // ada@, grace@, smith@: not the same order as by name.
+        Assert.Equal(["Ada Lovelace", "Grace Hopper", "Adam Smith"], players.Select(p => p.Name));
+    }
+
+    [Fact]
     public async Task Name_search_ignores_case_and_outer_spaces()
     {
         await using var testDb = await CreateDb();
@@ -141,7 +152,7 @@ public class PlayerSearchServiceTests
     {
         var testDb = await SqliteTestDb.CreateAsync();
         var ada = new Player { Name = "Ada Lovelace", Email = "ada@example.com" };
-        var adam = new Player { Name = "Adam Smith", Email = "adam@example.org" };
+        var adam = new Player { Name = "Adam Smith", Email = "smith@example.org" };
         var grace = new Player { Name = "Grace Hopper", Email = "grace@example.com" };
         testDb.Db.Players.AddRange(grace, adam, ada);
         // The later night is added first, so date ordering is really tested.
